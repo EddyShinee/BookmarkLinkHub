@@ -63,12 +63,60 @@ import { DashboardHeader } from './dashboard/DashboardHeader';
 import { DashboardFooter } from './dashboard/DashboardFooter';
 import { DashboardBoardToolbar } from './dashboard/DashboardBoardToolbar';
 
-/** Prefer pointer position; fallback to closest center when pointer is in gap between columns */
+/** Prefer pointer over a category card; only use column-* when no card is under the pointer. */
 const categoryCollisionDetection: CollisionDetection = (args) => {
   const pointer = pointerWithin(args);
-  if (pointer.length > 0) return pointer;
+  if (pointer.length > 0) {
+    const overCategory = pointer.filter((c) => !String(c.id).startsWith(COLUMN_DROP_PREFIX));
+    return overCategory.length > 0 ? overCategory : pointer;
+  }
   return closestCenter(args);
 };
+
+type CategoryDropTarget = { columnId: string; index: number };
+
+function resolveCategoryDropTarget(args: {
+  over: Over;
+  activeId: string;
+  deltaY: number;
+  activatorEvent: Event;
+  categories: Category[];
+  boardColumns: { id: string }[];
+  categoriesByColumn: Map<string, Category[]>;
+}): CategoryDropTarget | null {
+  const { over, activeId, deltaY, activatorEvent, categories, boardColumns, categoriesByColumn } = args;
+  const overId = String(over.id);
+  const draggedCat = categories.find((c) => c.id === activeId);
+  if (!draggedCat) return null;
+
+  const pointerY =
+    ('clientY' in activatorEvent ? Number((activatorEvent as PointerEvent).clientY) : over.rect.top) +
+    deltaY;
+  const overCenterY = over.rect.top + over.rect.height / 2;
+  const pointerAboveCenter = pointerY < overCenterY;
+
+  if (overId.startsWith(COLUMN_DROP_PREFIX)) {
+    const targetColumnId = overId.slice(COLUMN_DROP_PREFIX.length);
+    const inCol = categoriesByColumn.get(targetColumnId) ?? [];
+    return {
+      columnId: targetColumnId,
+      index: pointerAboveCenter ? 0 : inCol.length,
+    };
+  }
+
+  const targetCat = categories.find((c) => c.id === overId);
+  if (!targetCat) return null;
+  const targetColumnId =
+    targetCat.column_id ?? boardColumns[0]?.id ?? '';
+  if (!targetColumnId) return null;
+  const inCol = (categoriesByColumn.get(targetColumnId) ?? []).filter((c) => c.id !== draggedCat.id);
+  const toIndex = inCol.findIndex((c) => c.id === overId);
+  const baseIndex = toIndex >= 0 ? toIndex : inCol.length;
+  return {
+    columnId: targetColumnId,
+    index: pointerAboveCenter ? baseIndex : baseIndex + 1,
+  };
+}
 
 interface DashboardProps {
   initialAddBookmark?: { url: string; title: string };
@@ -151,6 +199,7 @@ export default function Dashboard({
   const [draggedBoardId, setDraggedBoardId] = useState<string | null>(null);
   const [dropBoardIndex, setDropBoardIndex] = useState<number | null>(null);
   const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null);
+  const [categoryDropIndicator, setCategoryDropIndicator] = useState<CategoryDropTarget | null>(null);
   const [draggedBookmark, setDraggedBookmark] = useState<{ id: string; categoryId: string } | null>(null);
   const [dropBookmarkTarget, setDropBookmarkTarget] = useState<{ id: string; categoryId: string; index: number } | null>(null);
 
@@ -842,43 +891,32 @@ export default function Dashboard({
     async (event: DragEndEvent) => {
       const { active, over } = event;
       setActiveCategoryId(null);
+      setCategoryDropIndicator(null);
       if (!over || active.id === over.id) return;
-      const overId = String(over.id);
       const draggedCat = categories.find((c) => c.id === active.id);
       if (!draggedCat) return;
 
-      const pointerY = (event.activatorEvent as PointerEvent).clientY + event.delta.y;
-      const overCenterY = over.rect.top + over.rect.height / 2;
-      const pointerAboveCenter = pointerY < overCenterY;
+      const drop = resolveCategoryDropTarget({
+        over,
+        activeId: String(active.id),
+        deltaY: event.delta.y,
+        activatorEvent: event.activatorEvent,
+        categories,
+        boardColumns,
+        categoriesByColumn,
+      });
+      if (!drop) return;
 
-      let targetColumnId: string;
-      let targetSortOrder: number;
-
-      if (overId.startsWith(COLUMN_DROP_PREFIX)) {
-        targetColumnId = overId.slice(COLUMN_DROP_PREFIX.length);
-        const inCol = categoriesByColumn.get(targetColumnId) ?? [];
-        targetSortOrder = pointerAboveCenter ? 0 : inCol.length;
-      } else {
-        const targetCat = categories.find((c) => c.id === overId);
-        if (!targetCat) return;
-        targetColumnId = targetCat.column_id ?? boardColumns[0]?.id ?? '';
-        const inCol = (categoriesByColumn.get(targetColumnId) ?? []).filter((c) => c.id !== draggedCat.id);
-        const toIndex = inCol.findIndex((c) => c.id === overId);
-        const baseIndex = toIndex >= 0 ? toIndex : inCol.length;
-        targetSortOrder = pointerAboveCenter ? baseIndex : baseIndex + 1;
-      }
-
-      if (draggedCat.column_id === targetColumnId && draggedCat.sort_order === targetSortOrder) return;
+      const { columnId: targetColumnId, index: targetSortOrder } = drop;
+      const sourceColumnId = draggedCat.column_id ?? boardColumns[0]?.id ?? '';
+      if (sourceColumnId === targetColumnId && draggedCat.sort_order === targetSortOrder) return;
 
       const now = new Date().toISOString();
-      const sourceColumnId = draggedCat.column_id ?? boardColumns[0]?.id ?? '';
       const movedBetweenColumns = sourceColumnId !== targetColumnId;
 
-      // Reorder target column
       const targetCats = (categoriesByColumn.get(targetColumnId) ?? []).filter((c) => c.id !== draggedCat.id);
       const reordered = [...targetCats.slice(0, targetSortOrder), draggedCat, ...targetCats.slice(targetSortOrder)];
 
-      // Batch all updates
       const updates: { id: string; column_id: string; sort_order: number }[] = [];
       for (let i = 0; i < reordered.length; i++) {
         const cat = reordered[i];
@@ -887,8 +925,7 @@ export default function Dashboard({
         }
       }
 
-      // Reindex source column to close the gap
-      if (movedBetweenColumns) {
+      if (movedBetweenColumns && sourceColumnId) {
         const sourceCats = (categoriesByColumn.get(sourceColumnId) ?? []).filter((c) => c.id !== draggedCat.id);
         for (let i = 0; i < sourceCats.length; i++) {
           if (sourceCats[i].sort_order !== i) {
@@ -897,14 +934,14 @@ export default function Dashboard({
         }
       }
 
-      // Optimistic UI update
-      setCategories((prev) => prev.map((c) => {
-        const u = updates.find((up) => up.id === c.id);
-        return u ? { ...c, column_id: u.column_id, sort_order: u.sort_order } : c;
-      }));
+      setCategories((prev) =>
+        prev.map((c) => {
+          const u = updates.find((up) => up.id === c.id);
+          return u ? { ...c, column_id: u.column_id, sort_order: u.sort_order } : c;
+        })
+      );
 
-      // Parallel DB updates
-      await Promise.all(
+      const results = await Promise.all(
         updates.map((u) =>
           supabase
             .from('categories')
@@ -912,8 +949,11 @@ export default function Dashboard({
             .eq('id', u.id)
         )
       );
+      if (results.some((r) => r.error)) {
+        await refetchCategories();
+      }
     },
-    [categories, boardColumns, categoriesByColumn, setCategories]
+    [categories, boardColumns, categoriesByColumn, setCategories, refetchCategories]
   );
 
   const handleSignOut = () => supabase.auth.signOut();
@@ -1863,23 +1903,48 @@ export default function Dashboard({
                   onDragStart={(e: DragStartEvent) => {
                     const cat = categories.find((c) => c.id === e.active.id);
                     if (cat) setActiveDragCategory(cat as Category & { bookmarks: Bookmark[] });
+                    setActiveCategoryId(String(e.active.id));
+                    setCategoryDropIndicator(null);
                     lastCategoryOverRef.current = null;
                   }}
                   onDragOver={(e: DragOverEvent) => {
                     if (e.over) lastCategoryOverRef.current = e.over;
+                    if (!e.over) {
+                      setCategoryDropIndicator(null);
+                      return;
+                    }
+                    const drop = resolveCategoryDropTarget({
+                      over: e.over,
+                      activeId: String(e.active.id),
+                      deltaY: e.delta.y,
+                      activatorEvent: e.activatorEvent,
+                      categories,
+                      boardColumns,
+                      categoriesByColumn,
+                    });
+                    setCategoryDropIndicator(drop);
                   }}
                   onDragEnd={(e: DragEndEvent) => {
                     const over = e.over ?? lastCategoryOverRef.current;
                     lastCategoryOverRef.current = null;
                     handleCategoryDragEnd({ ...e, over });
                     setActiveDragCategory(null);
+                    setCategoryDropIndicator(null);
+                  }}
+                  onDragCancel={() => {
+                    lastCategoryOverRef.current = null;
+                    setActiveCategoryId(null);
+                    setActiveDragCategory(null);
+                    setCategoryDropIndicator(null);
                   }}
                 >
                   <div className={`category-grid ${categoryGridColsClass(numColumnsPreferred)}`}>
                         {boardColumns.map((col) => {
                           const colCats = categoriesByColumn.get(col.id) ?? [];
-                          const showLineAtTop = false;
-                          const showLineAtBottom = false;
+                          const dropOnCol = categoryDropIndicator?.columnId === col.id;
+                          const showLineAtTop = dropOnCol && categoryDropIndicator.index === 0;
+                          const showLineAtBottom =
+                            dropOnCol && categoryDropIndicator.index === colCats.length && colCats.length > 0;
                           return (
                             <ColumnDroppable
                               key={col.id}
@@ -1899,11 +1964,16 @@ export default function Dashboard({
                                   )}
                                   {colCats.map((cat, idx) => {
                                     const dotIdx = idx % FALLBACK_DOT_COLORS.length;
+                                    const showLineAbove =
+                                      dropOnCol &&
+                                      categoryDropIndicator.index === idx &&
+                                      !showLineAtTop;
                                     return (
                                       <SortableCategoryCard
                                         key={cat.id}
                                         category={cat}
                                         activeCategoryId={activeCategoryId}
+                                        showLineAbove={showLineAbove}
                                         fallbackDotColor={FALLBACK_DOT_COLORS[dotIdx]}
                                     searchQuery={searchQuery}
                                     onOpenBookmark={openBookmark}

@@ -195,10 +195,10 @@ export default function BookmarkModal({
           </div>
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1.5">Board</label>
-            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-2.5 space-y-2 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.02)]">
+            <div className="rounded-xl border border-white/10 bg-white/5 p-2.5 space-y-2">
               <div className="flex items-center justify-between text-[11px] text-text-muted">
                 <span>Đang chọn</span>
-                <span className="text-white/90 font-medium truncate max-w-[220px]">{selectedBoardName || '—'}</span>
+                <span className="text-white font-medium truncate max-w-[220px]">{selectedBoardName || '—'}</span>
               </div>
               <div className="relative">
                 <span className="material-icons-round absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted text-[13px] pointer-events-none">
@@ -209,10 +209,10 @@ export default function BookmarkModal({
                   value={boardSearch}
                   onChange={(e) => setBoardSearch(e.target.value)}
                   placeholder="Tìm nhanh theo tên board..."
-                  className="w-full pl-8 pr-2.5 py-2 rounded-xl text-xs bg-white/10 border border-white/10 text-white placeholder:text-text-muted focus:ring-2 focus:ring-accent/40 focus:border-accent/40"
+                  className="w-full pl-8 pr-2.5 py-2 rounded-lg text-xs bg-white/5 border border-white/10 text-white placeholder:text-text-muted focus:ring-2 focus:ring-accent/40 focus:border-accent/40"
                 />
               </div>
-              <div className="max-h-40 overflow-y-auto overscroll-contain rounded-xl border border-white/5 bg-white/[0.03] p-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+              <div className="max-h-40 overflow-y-auto overscroll-contain rounded-lg border border-white/10 bg-white/[0.03] p-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                 {filteredBoards.length === 0 ? (
                   <p className="text-[11px] text-text-muted px-2 py-3 text-center">Không tìm thấy board</p>
                 ) : (
@@ -224,16 +224,16 @@ export default function BookmarkModal({
                           key={b.id}
                           type="button"
                           onClick={() => setBoardId(b.id)}
-                          className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg border text-left text-xs transition ${
+                          className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs transition ${
                             isSelected
-                              ? 'border-accent bg-accent/30 text-white shadow-[0_0_0_1px_rgba(129,140,248,0.45)] ring-1 ring-accent/70'
-                              : 'border-transparent text-text-secondary hover:bg-white/8 hover:text-white'
+                              ? 'bg-accent text-white'
+                              : 'text-text-secondary hover:bg-white/10 hover:text-white'
                           }`}
                         >
-                          <span className={`h-2.5 w-2.5 rounded-full ${isSelected ? 'bg-accent shadow-[0_0_0_3px_rgba(129,140,248,0.2)]' : 'bg-white/20'}`} />
+                          <span className={`h-2.5 w-2.5 rounded-full ${isSelected ? 'bg-white' : 'bg-white/20'}`} />
                           <span className="flex-1 min-w-0 truncate text-sm font-medium">{b.name}</span>
                           {isSelected && (
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent/30 text-accent font-semibold tracking-wide">
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/15 text-white font-medium tracking-wide">
                               Đang chọn
                             </span>
                           )}
@@ -247,10 +247,10 @@ export default function BookmarkModal({
           </div>
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1.5">Category</label>
-            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-2.5 space-y-2 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.02)]">
+            <div className="rounded-xl border border-white/10 bg-white/5 p-2.5 space-y-2">
               <div className="flex items-center justify-between text-[11px] text-text-muted">
                 <span>Đang chọn</span>
-                <span className="text-white/90 font-medium truncate max-w-[220px]">{selectedCategoryName || '—'}</span>
+                <span className="text-white font-medium truncate max-w-[220px]">{selectedCategoryName || '—'}</span>
               </div>
               <div className="relative">
                 <span className="material-icons-round absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted text-[13px] pointer-events-none">
@@ -261,10 +261,10 @@ export default function BookmarkModal({
                   value={categorySearch}
                   onChange={(e) => setCategorySearch(e.target.value)}
                   placeholder="Tìm nhanh theo tên category..."
-                  className="w-full pl-8 pr-2.5 py-2 rounded-xl text-xs bg-white/10 border border-white/10 text-white placeholder:text-text-muted focus:ring-2 focus:ring-accent/40 focus:border-accent/40"
+                  className="w-full pl-8 pr-2.5 py-2 rounded-lg text-xs bg-white/5 border border-white/10 text-white placeholder:text-text-muted focus:ring-2 focus:ring-accent/40 focus:border-accent/40"
                 />
               </div>
-              <div className="max-h-40 overflow-y-auto overscroll-contain rounded-xl border border-white/5 bg-white/[0.03] p-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+              <div className="max-h-40 overflow-y-auto overscroll-contain rounded-lg border border-white/10 bg-white/[0.03] p-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                 {filteredCategories.length === 0 && !categoriesLoading ? (
                   <p className="text-[11px] text-text-muted px-2 py-3 text-center">Không tìm thấy category</p>
                 ) : (
@@ -276,16 +276,16 @@ export default function BookmarkModal({
                           key={c.id}
                           type="button"
                           onClick={() => setCategoryId(c.id)}
-                          className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg border text-left text-xs transition ${
+                          className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs transition ${
                             isSelected
-                              ? 'border-accent bg-accent/30 text-white shadow-[0_0_0_1px_rgba(129,140,248,0.45)] ring-1 ring-accent/70'
-                              : 'border-transparent text-text-secondary hover:bg-white/8 hover:text-white'
+                              ? 'bg-accent text-white'
+                              : 'text-text-secondary hover:bg-white/10 hover:text-white'
                           }`}
                         >
-                          <span className={`h-2.5 w-2.5 rounded-full ${isSelected ? 'bg-accent shadow-[0_0_0_3px_rgba(129,140,248,0.2)]' : 'bg-white/20'}`} />
+                          <span className={`h-2.5 w-2.5 rounded-full ${isSelected ? 'bg-white' : 'bg-white/20'}`} />
                           <span className="flex-1 min-w-0 truncate text-sm font-medium">{c.name}</span>
                           {isSelected && (
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent/30 text-accent font-semibold tracking-wide">
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/15 text-white font-medium tracking-wide">
                               Đang chọn
                             </span>
                           )}
@@ -307,14 +307,14 @@ export default function BookmarkModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-full px-3 py-2 rounded-xl text-xs border border-white/15 text-text-secondary hover:bg-white/10 hover:text-white transition shadow-sm"
+              className="w-full px-3 py-1.5 rounded-lg text-xs border border-white/10 text-text-secondary hover:bg-white/10"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={saving || !url.trim() || !title.trim()}
-              className="w-full px-3 py-2 rounded-xl text-xs bg-accent text-white hover:bg-accent/90 disabled:opacity-50 shadow-sm shadow-accent/30"
+              className="w-full px-3 py-1.5 rounded-lg text-xs bg-accent text-white hover:bg-accent/90 disabled:opacity-50"
             >
               {saving ? 'Đang lưu...' : 'Lưu'}
             </button>

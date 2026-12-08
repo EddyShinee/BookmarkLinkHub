@@ -15,6 +15,8 @@ const animateLayoutChanges: AnimateLayoutChanges = (args) => {
 export function SortableCategoryCard({
   category,
   activeCategoryId,
+  showLineAbove = false,
+  showLineBelow = false,
   fallbackDotColor,
   searchQuery,
   onOpenBookmark,
@@ -42,6 +44,8 @@ export function SortableCategoryCard({
 }: {
   category: Category & { bookmarks: Bookmark[] };
   activeCategoryId: string | null;
+  showLineAbove?: boolean;
+  showLineBelow?: boolean;
   fallbackDotColor: string;
   searchQuery: string;
   onOpenBookmark: (url: string) => void;
@@ -74,8 +78,6 @@ export function SortableCategoryCard({
     disabled,
   });
   const isActive = isDragging || activeCategoryId === category.id;
-  const showLineAbove = false;
-  const showLineBelow = false;
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
