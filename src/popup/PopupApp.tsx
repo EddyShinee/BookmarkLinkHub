@@ -8,7 +8,6 @@ import { getT } from '../lib/i18n';
 import { readPopupSearchCache, writePopupSearchCache, type PopupSearchResult } from '../lib/popupSearchCache';
 import { readPopupUiState, writePopupUiState } from '../lib/popupUiState';
 import { getHostnameCached, getHostnameOrUrl } from '../lib/urlCache';
-import Toast from '../components/Toast';
 import SpotlightShortcutSetting from '../components/SpotlightShortcutSetting';
 import { generateTOTP, getTimeRemaining } from '../lib/totp';
 
@@ -16,6 +15,45 @@ const NEWTAB_PATH = 'src/newtab/index.html';
 const TOTP_STEP = 30;
 
 type TabId = 'authenticator' | 'bookmarks' | 'settings';
+
+function PopupListSkeleton({
+  rows = 5,
+  withAvatar = true,
+}: {
+  rows?: number;
+  withAvatar?: boolean;
+}) {
+  return (
+    <div className="space-y-1 px-1" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="flex items-center gap-3 p-3 rounded-xl">
+          {withAvatar && <div className="shrink-0 w-10 h-10 rounded-lg skeleton-shimmer" />}
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="h-3.5 w-2/3 rounded skeleton-shimmer" />
+            <div className="h-2.5 w-2/5 rounded skeleton-shimmer" />
+          </div>
+          <div className="shrink-0 h-4 w-12 rounded skeleton-shimmer" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PopupBookmarksSkeleton() {
+  return (
+    <div className="space-y-4 px-1" aria-busy="true" aria-label="Loading">
+      {[0, 1].map((section) => (
+        <section key={section} className="space-y-1">
+          <div className="flex items-center gap-2 px-2 py-1.5">
+            <div className="h-4 w-4 rounded skeleton-shimmer" />
+            <div className="h-3 w-24 rounded skeleton-shimmer" />
+          </div>
+          <PopupListSkeleton rows={3} withAvatar={false} />
+        </section>
+      ))}
+    </div>
+  );
+}
 
 export default function PopupApp() {
   const { session, loading: authLoading } = useAuth();
@@ -82,20 +120,8 @@ export default function PopupApp() {
     writePopupUiState(userId, { activeTab, showSettings, searchOpen, searchQuery });
   }, [uiStateReady, userId, activeTab, showSettings, searchOpen, searchQuery]);
 
-  if (authLoading) {
-    const t = getT(settings.locale);
-    return (
-      <div
-        className={`w-full h-full flex items-center justify-center ${
-          settings.theme === 'light' ? 'bg-white' : 'bg-[#151b28]'
-        }`}
-      >
-        <Toast message={t.loadingAuth} type="info" open={true} onClose={() => {}} />
-      </div>
-    );
-  }
-
   const isLight = settings.theme === 'light';
+  const shellActiveTab = authLoading ? 'authenticator' : activeTab;
 
   return (
     <div
@@ -123,6 +149,7 @@ export default function PopupApp() {
         <div className="flex items-center gap-1">
           <button
             type="button"
+            disabled={authLoading}
             onClick={() => {
               setShowSettings(false);
               setActiveTab('bookmarks');
@@ -134,8 +161,8 @@ export default function PopupApp() {
             }}
             className={`w-8 h-8 flex items-center justify-center rounded-lg transition-all ${
               isLight
-                ? 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
-                : 'text-gray-400 hover:text-white hover:bg-white/5'
+                ? 'text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-50'
+                : 'text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-50'
             }`}
             aria-label={t.loadingSearch}
           >
@@ -159,14 +186,15 @@ export default function PopupApp() {
           <button
             key={tab.id}
             type="button"
+            disabled={authLoading}
             onClick={() => {
               setShowSettings(false);
               setSearchOpen(false);
               setSearchQuery('');
               setActiveTab(tab.id);
             }}
-            className={`flex-1 py-2.5 flex flex-col items-center justify-center gap-0.5 transition-colors group relative ${
-              activeTab === tab.id
+            className={`flex-1 py-2.5 flex flex-col items-center justify-center gap-0.5 transition-colors group relative disabled:opacity-60 ${
+              shellActiveTab === tab.id
                 ? isLight
                   ? 'text-[#256af4] bg-slate-100/80'
                   : 'text-[#256af4] bg-white/[0.02]'
@@ -177,20 +205,24 @@ export default function PopupApp() {
           >
             <span
               className={`material-symbols-outlined text-[20px] transition-transform ${
-                activeTab === tab.id ? 'material-symbols-filled' : 'group-hover:-translate-y-0.5'
+                shellActiveTab === tab.id ? 'material-symbols-filled' : 'group-hover:-translate-y-0.5'
               }`}
             >
               {tab.icon}
             </span>
             <span className="text-[10px] font-medium tracking-wide">{tab.label}</span>
-            {activeTab === tab.id && (
+            {shellActiveTab === tab.id && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#256af4] shadow-[0_-2px_6px_rgba(37,106,244,0.4)]" />
             )}
           </button>
         ))}
       </nav>
 
-      {showSettings ? (
+      {authLoading ? (
+        <main className="flex-1 min-h-0 overflow-hidden px-2 pt-2 pb-4">
+          <PopupListSkeleton rows={6} />
+        </main>
+      ) : showSettings ? (
         <main className="flex-1 overflow-y-auto px-3 pt-3 pb-4 min-h-0">
           <PopupSettingsColumn />
         </main>
@@ -417,7 +449,7 @@ function PopupBookmarksTab({
       )}
 
       {isLoading && !canUseCachedSearch ? (
-        <p className="text-[#90a4cb] text-sm py-4">{t.popupLoading}</p>
+        <PopupBookmarksSkeleton />
       ) : searchOpen ? (
         <div className="space-y-1.5 px-1 pb-2">
           {resultsToRender.length === 0 ? (
@@ -793,7 +825,11 @@ function PopupAuthenticatorTab({
   }
 
   if (loading || !hasLoaded) {
-    return <p className="text-[#90a4cb] text-sm py-6 px-3">{t.popupLoading}</p>;
+    return (
+      <div className="h-full overflow-hidden px-2 pt-2 pb-4">
+        <PopupListSkeleton rows={6} />
+      </div>
+    );
   }
 
   if (entries.length === 0) {

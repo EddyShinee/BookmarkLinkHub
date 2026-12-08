@@ -341,15 +341,14 @@ export default function Dashboard({
     if (!user?.id || searchDataLoaded || searchDataLoading) return;
     setSearchDataLoading(true);
     try {
-      const { data: cats } = await supabase
-        .from('categories')
-        .select('id, board_id, name')
-        .order('sort_order');
+      const [{ data: cats }, { data: bms }] = await Promise.all([
+        supabase.from('categories').select('id, board_id, name').order('sort_order'),
+        supabase
+          .from('bookmarks')
+          .select('id, category_id, url, title, description, tags, updated_at')
+          .order('sort_order'),
+      ]);
       setAllCategories((cats ?? []) as Category[]);
-      const { data: bms } = await supabase
-        .from('bookmarks')
-        .select('id, category_id, url, title, description, tags, updated_at')
-        .order('sort_order');
       setAllBookmarks((bms ?? []) as Bookmark[]);
       setSearchDataLoaded(true);
     } finally {
@@ -373,12 +372,10 @@ export default function Dashboard({
     }
     let cancelled = false;
     (async () => {
-      const { count: categoryCount } = await supabase
-        .from('categories')
-        .select('id', { count: 'exact', head: true });
-      const { count: bookmarkCount } = await supabase
-        .from('bookmarks')
-        .select('id', { count: 'exact', head: true });
+      const [{ count: categoryCount }, { count: bookmarkCount }] = await Promise.all([
+        supabase.from('categories').select('id', { count: 'exact', head: true }),
+        supabase.from('bookmarks').select('id', { count: 'exact', head: true }),
+      ]);
       if (!cancelled) {
         setGlobalCategoryCount(categoryCount ?? 0);
         setGlobalBookmarkCount(bookmarkCount ?? 0);
@@ -702,14 +699,12 @@ export default function Dashboard({
           }
         }
         const startIdx = boardColumns.length;
-        await Promise.all(
-          Array.from({ length: numColumnsPreferred - startIdx }, (_, i) =>
-            supabase.from('board_columns').insert({
-              board_id: selectedBoardId,
-              name: `Column ${startIdx + i + 1}`,
-              sort_order: startIdx + i,
-            })
-          )
+        await supabase.from('board_columns').insert(
+          Array.from({ length: numColumnsPreferred - startIdx }, (_, i) => ({
+            board_id: selectedBoardId,
+            name: `Column ${startIdx + i + 1}`,
+            sort_order: startIdx + i,
+          }))
         );
         await refetchBoardColumns();
       } finally {
@@ -732,12 +727,9 @@ export default function Dashboard({
         .from('boards')
         .update({ category_columns: v, updated_at: new Date().toISOString() })
         .eq('id', selectedBoardId);
-      const tLoc = getT(settings.locale);
       if (error) {
         await refetchBoards();
-        setToast({ message: tLoc.boardUpdateFailed, type: 'error' });
-      } else {
-        await refetchBoards();
+        setToast({ message: getT(settings.locale).boardUpdateFailed, type: 'error' });
       }
     },
     [selectedBoardId, setBoards, refetchBoards, settings.locale]
@@ -756,12 +748,9 @@ export default function Dashboard({
           updated_at: new Date().toISOString(),
         })
         .eq('id', selectedBoardId);
-      const tLoc = getT(settings.locale);
       if (error) {
         await refetchBoards();
-        setToast({ message: tLoc.boardUpdateFailed, type: 'error' });
-      } else {
-        await refetchBoards();
+        setToast({ message: getT(settings.locale).boardUpdateFailed, type: 'error' });
       }
     },
     [selectedBoardId, setBoards, refetchBoards, settings.locale]
@@ -801,14 +790,16 @@ export default function Dashboard({
     const persistOrphans = orphans;
     void (async () => {
       const now = new Date().toISOString();
-      for (const cat of persistOrphans) {
-        const u = assigned.get(cat.id);
-        if (!u) continue;
-        await supabase
-          .from('categories')
-          .update({ column_id: u.column_id, sort_order: u.sort_order, updated_at: now })
-          .eq('id', cat.id);
-      }
+      await Promise.all(
+        persistOrphans.map((cat) => {
+          const u = assigned.get(cat.id);
+          if (!u) return Promise.resolve();
+          return supabase
+            .from('categories')
+            .update({ column_id: u.column_id, sort_order: u.sort_order, updated_at: now })
+            .eq('id', cat.id);
+        })
+      );
       assigningOrphansRef.current = false;
     })();
   }, [
@@ -934,19 +925,40 @@ export default function Dashboard({
   const handleExportHtml = async () => {
     if (!user?.id) return;
     try {
-      const { data: boardsData } = await supabase.from('boards').select('*').eq('user_id', user.id).order('sort_order');
+      const { data: boardsData } = await supabase
+        .from('boards')
+        .select('id, name, sort_order')
+        .eq('user_id', user.id)
+        .order('sort_order');
       const brds = (boardsData ?? []) as Board[];
       const boardIds = brds.map((x) => x.id);
       if (boardIds.length === 0) {
         downloadHtml(buildBookmarksHtml([], []));
         return;
       }
-      const { data: cats } = await supabase.from('categories').select('*').in('board_id', boardIds).order('sort_order');
+      const { data: cats } = await supabase
+        .from('categories')
+        .select('id, board_id, name, sort_order')
+        .in('board_id', boardIds)
+        .order('sort_order');
       const catsList = (cats ?? []) as Category[];
       const catIds = catsList.map((c) => c.id);
-      const { data: bms } = await supabase.from('bookmarks').select('*').in('category_id', catIds.length ? catIds : ['']).order('sort_order');
+      const { data: bms } = await supabase
+        .from('bookmarks')
+        .select('id, category_id, url, title, created_at, sort_order')
+        .in('category_id', catIds.length ? catIds : [''])
+        .order('sort_order');
       const bookmarksList = (bms ?? []) as Bookmark[];
-      const categoriesWithBookmarks = catsList.map((cat) => ({ category: cat, bookmarks: bookmarksList.filter((b) => b.category_id === cat.id) }));
+      const bookmarksByCategory = new Map<string, Bookmark[]>();
+      for (const b of bookmarksList) {
+        const bucket = bookmarksByCategory.get(b.category_id);
+        if (bucket) bucket.push(b);
+        else bookmarksByCategory.set(b.category_id, [b]);
+      }
+      const categoriesWithBookmarks = catsList.map((cat) => ({
+        category: cat,
+        bookmarks: bookmarksByCategory.get(cat.id) ?? [],
+      }));
       const html = buildBookmarksHtml(brds, categoriesWithBookmarks);
       downloadHtml(html);
     } catch (e) {
@@ -1010,15 +1022,15 @@ export default function Dashboard({
               .select('id')
               .single();
             if (catErr || !newCat) continue;
-            let bookmarkOrder = 0;
-            for (const bm of cat.bookmarks) {
-              await supabase.from('bookmarks').insert({
+            if (cat.bookmarks.length === 0) continue;
+            await supabase.from('bookmarks').insert(
+              cat.bookmarks.map((bm, bookmarkOrder) => ({
                 category_id: newCat.id,
                 url: bm.url,
                 title: bm.title || bm.url,
-                sort_order: bookmarkOrder++,
-              });
-            }
+                sort_order: bookmarkOrder,
+              }))
+            );
           }
         }
         await refetchBoards();
@@ -1069,13 +1081,13 @@ export default function Dashboard({
         .single();
       if (!insertErr && newBoard?.id) {
         const numCols = categoryColumns ?? settings.categoryColumns;
-        for (let i = 0; i < numCols; i++) {
-          await supabase.from('board_columns').insert({
+        await supabase.from('board_columns').insert(
+          Array.from({ length: numCols }, (_, i) => ({
             board_id: newBoard.id,
             name: `Column ${i + 1}`,
             sort_order: i,
-          });
-        }
+          }))
+        );
       }
     }
     await refetchBoards();
@@ -1109,27 +1121,41 @@ export default function Dashboard({
 
     const { data: sourceCols } = await supabase
       .from('board_columns')
-      .select('*')
+      .select('id, name, sort_order')
       .eq('board_id', board.id)
       .order('sort_order', { ascending: true });
     const colIdMap = new Map<string, string>();
-    for (const col of sourceCols ?? []) {
-      const { data: newCol } = await supabase
+    if (sourceCols && sourceCols.length > 0) {
+      const { data: newCols } = await supabase
         .from('board_columns')
-        .insert({ board_id: newBoardRow.id, name: col.name, sort_order: col.sort_order })
-        .select('id')
-        .single();
-      if (newCol) colIdMap.set(col.id, newCol.id);
+        .insert(
+          sourceCols.map((col) => ({
+            board_id: newBoardRow.id,
+            name: col.name,
+            sort_order: col.sort_order,
+          }))
+        )
+        .select('id, sort_order');
+      const newByOrder = new Map((newCols ?? []).map((c) => [c.sort_order, c.id]));
+      for (const col of sourceCols) {
+        const newId = newByOrder.get(col.sort_order);
+        if (newId) colIdMap.set(col.id, newId);
+      }
     }
 
     const { data: sourceCats } = await supabase
       .from('categories')
-      .select('*, bookmarks(*)')
+      .select(
+        'id, column_id, name, color, icon, sort_order, bookmarks(id, url, title, description, tags, sort_order)'
+      )
       .eq('board_id', board.id)
       .order('sort_order', { ascending: true });
     for (const cat of sourceCats ?? []) {
-      const bookmarks = (cat as { bookmarks?: Bookmark[] }).bookmarks ?? [];
-      const newColId = cat.column_id ? (colIdMap.get(cat.column_id) ?? null) : (colIdMap.values().next().value ?? null);
+      const bookmarks =
+        ((cat as unknown as { bookmarks?: Bookmark[] }).bookmarks) ?? [];
+      const newColId = cat.column_id
+        ? (colIdMap.get(cat.column_id) ?? null)
+        : (colIdMap.values().next().value ?? null);
       const { data: newCatRow } = await supabase
         .from('categories')
         .insert({
@@ -1142,17 +1168,17 @@ export default function Dashboard({
         })
         .select('id')
         .single();
-      if (newCatRow) {
-        for (const b of bookmarks) {
-          await supabase.from('bookmarks').insert({
+      if (newCatRow && bookmarks.length > 0) {
+        await supabase.from('bookmarks').insert(
+          bookmarks.map((b) => ({
             category_id: newCatRow.id,
             url: b.url,
             title: b.title,
             description: b.description ?? null,
             tags: b.tags ?? undefined,
             sort_order: b.sort_order,
-          });
-        }
+          }))
+        );
       }
     }
     await refetchBoards();
@@ -1255,15 +1281,17 @@ export default function Dashboard({
       .single();
     if (!newCatRow) return;
     const bookmarks = category.bookmarks ?? [];
-    for (const b of bookmarks) {
-      await supabase.from('bookmarks').insert({
-        category_id: newCatRow.id,
-        url: b.url,
-        title: b.title,
-        description: b.description ?? null,
-        tags: b.tags ?? undefined,
-        sort_order: b.sort_order,
-      });
+    if (bookmarks.length > 0) {
+      await supabase.from('bookmarks').insert(
+        bookmarks.map((b) => ({
+          category_id: newCatRow.id,
+          url: b.url,
+          title: b.title,
+          description: b.description ?? null,
+          tags: b.tags ?? undefined,
+          sort_order: b.sort_order,
+        }))
+      );
     }
     await refetchCategories();
     setCategoryMenuId(null);
@@ -1430,11 +1458,15 @@ export default function Dashboard({
     setDraggedBoardId(null);
     setDropBoardIndex(null);
     const now = new Date().toISOString();
-    (async () => {
-      for (let i = 0; i < newBoards.length; i++) {
-        await supabase.from('boards').update({ sort_order: i, updated_at: now }).eq('id', newBoards[i].id);
+    void (async () => {
+      const results = await Promise.all(
+        newBoards.map((board, i) =>
+          supabase.from('boards').update({ sort_order: i, updated_at: now }).eq('id', board.id)
+        )
+      );
+      if (results.some((r) => r.error)) {
+        await refetchBoards();
       }
-      await refetchBoards();
     })();
   };
 
@@ -1503,11 +1535,18 @@ export default function Dashboard({
     setDraggedBookmark(null);
     setDropBookmarkTarget(null);
     const now = new Date().toISOString();
-    (async () => {
-      for (let i = 0; i < newBookmarks.length; i++) {
-        await supabase.from('bookmarks').update({ sort_order: i, updated_at: now }).eq('id', newBookmarks[i].id);
+    void (async () => {
+      const results = await Promise.all(
+        newBookmarks.map((bookmark, i) =>
+          supabase
+            .from('bookmarks')
+            .update({ sort_order: i, updated_at: now })
+            .eq('id', bookmark.id)
+        )
+      );
+      if (results.some((r) => r.error)) {
+        await refetchCategories();
       }
-      await refetchCategories();
     })();
   };
 

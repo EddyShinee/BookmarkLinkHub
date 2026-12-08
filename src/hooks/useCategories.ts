@@ -133,13 +133,16 @@ export function useCategories(
     try {
       const { data: cats, error: e1 } = await supabase
         .from('categories')
-        .select('id, board_id, column_id, name, color, icon, sort_order, created_at')
+        .select(
+          'id, board_id, column_id, name, color, icon, sort_order, created_at, bookmarks(id, category_id, url, title, description, tags, sort_order)'
+        )
         .eq('board_id', boardId)
         .order('sort_order', { ascending: true })
-        .order('created_at', { ascending: true });
+        .order('created_at', { ascending: true })
+        .order('sort_order', { ascending: true, foreignTable: 'bookmarks' });
       if (e1) throw e1;
       if (boardIdRef.current !== boardId) return;
-      const list = (cats ?? []) as Category[];
+      const list = (cats ?? []) as CategoryWithBookmarks[];
       if (list.length === 0) {
         setCategoriesState([]);
         writeBoardSnapshot(boardId, { categories: [] });
@@ -150,26 +153,9 @@ export function useCategories(
         }
         return;
       }
-      const { data: bms, error: e2 } = await supabase
-        .from('bookmarks')
-        .select('id, category_id, url, title, description, tags, sort_order')
-        .in('category_id', list.map((c) => c.id))
-        .order('sort_order', { ascending: true });
-      if (e2) throw e2;
-      if (boardIdRef.current !== boardId) return;
-      const bookmarks = (bms ?? []) as Bookmark[];
-      const bookmarksByCategory = new Map<string, Bookmark[]>();
-      for (const bookmark of bookmarks) {
-        const bucket = bookmarksByCategory.get(bookmark.category_id);
-        if (bucket) {
-          bucket.push(bookmark);
-        } else {
-          bookmarksByCategory.set(bookmark.category_id, [bookmark]);
-        }
-      }
       const byCategory = list.map((cat) => ({
         ...cat,
-        bookmarks: bookmarksByCategory.get(cat.id) ?? [],
+        bookmarks: Array.isArray(cat.bookmarks) ? cat.bookmarks : [],
       }));
       commitCategories(boardId, byCategory);
     } catch (e) {
