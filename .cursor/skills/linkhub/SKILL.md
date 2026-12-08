@@ -76,6 +76,7 @@ Schema source of truth for a fresh database is `schema.sql`. Incremental changes
 
 ## Check the change
 
+- For user-facing or request-path changes, follow the `linkhub-ship` skill (request list, optimize, verify output, then version bump).
 - Extension UI (new tab, popup, spotlight): `npm run dev`, reload the unpacked extension from `dist` at `chrome://extensions`.
 - Web UI (landing, login, dashboard, public pages): `npm run build:web` or the Vite web config, then `npm run preview:web` and open `http://localhost:4173`.
 - A change to shared state (settings, boards, bookmarks, auth) must be checked on every surface that reads it: new tab, popup, and web.
