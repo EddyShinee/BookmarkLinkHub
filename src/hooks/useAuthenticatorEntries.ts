@@ -142,15 +142,16 @@ export function useAuthenticatorEntries(
       writeUserDataSnapshot(userId, { authenticatorEntries: ordered });
     }
     const now = new Date().toISOString();
-    for (let i = 0; i < ordered.length; i++) {
-      const { error } = await supabase
-        .from('authenticator_entries')
-        .update({ sort_order: i, updated_at: now })
-        .eq('id', ordered[i].id);
-      if (error) {
-        fetchEntries();
-        return;
-      }
+    const results = await Promise.all(
+      ordered.map((entry, i) =>
+        supabase
+          .from('authenticator_entries')
+          .update({ sort_order: i, updated_at: now })
+          .eq('id', entry.id)
+      )
+    );
+    if (results.some((r) => r.error)) {
+      fetchEntries();
     }
   }, [fetchEntries, userId]);
 
