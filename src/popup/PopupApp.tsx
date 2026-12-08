@@ -18,21 +18,38 @@ type TabId = 'authenticator' | 'bookmarks' | 'settings';
 
 function PopupListSkeleton({
   rows = 5,
-  withAvatar = true,
+  variant = 'authenticator',
 }: {
   rows?: number;
-  withAvatar?: boolean;
+  variant?: 'authenticator' | 'bookmarks';
 }) {
   return (
-    <div className="space-y-1 px-1" aria-busy="true" aria-label="Loading">
+    <div className="space-y-0.5" aria-busy="true" aria-label="Loading">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 p-3 rounded-xl">
-          {withAvatar && <div className="shrink-0 w-10 h-10 rounded-lg skeleton-shimmer" />}
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="h-3.5 w-2/3 rounded skeleton-shimmer" />
-            <div className="h-2.5 w-2/5 rounded skeleton-shimmer" />
+        <div
+          key={i}
+          className="flex items-center justify-between gap-3 p-3 rounded-xl border border-transparent"
+        >
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            {variant === 'authenticator' && (
+              <div className="shrink-0 w-10 h-10 rounded-lg popup-skeleton-block popup-skeleton-block--strong" />
+            )}
+            <div className="flex flex-col gap-2 min-w-0 flex-1">
+              <div
+                className="h-3 rounded-sm popup-skeleton-block"
+                style={{ width: variant === 'authenticator' ? '42%' : `${52 - (i % 3) * 8}%` }}
+              />
+              <div
+                className="h-2.5 rounded-sm popup-skeleton-block"
+                style={{ width: variant === 'authenticator' ? '28%' : `${36 - (i % 2) * 6}%` }}
+              />
+            </div>
           </div>
-          <div className="shrink-0 h-4 w-12 rounded skeleton-shimmer" />
+          <div
+            className={`shrink-0 rounded-sm popup-skeleton-block ${
+              variant === 'authenticator' ? 'h-3.5 w-14' : 'h-3 w-10'
+            }`}
+          />
         </div>
       ))}
     </div>
@@ -41,14 +58,14 @@ function PopupListSkeleton({
 
 function PopupBookmarksSkeleton() {
   return (
-    <div className="space-y-4 px-1" aria-busy="true" aria-label="Loading">
+    <div className="space-y-4" aria-busy="true" aria-label="Loading">
       {[0, 1].map((section) => (
-        <section key={section} className="space-y-1">
+        <section key={section} className="space-y-0.5">
           <div className="flex items-center gap-2 px-2 py-1.5">
-            <div className="h-4 w-4 rounded skeleton-shimmer" />
-            <div className="h-3 w-24 rounded skeleton-shimmer" />
+            <div className="h-3.5 w-3.5 rounded-sm popup-skeleton-block" />
+            <div className="h-2.5 w-20 rounded-sm popup-skeleton-block" />
           </div>
-          <PopupListSkeleton rows={3} withAvatar={false} />
+          <PopupListSkeleton rows={3} variant="bookmarks" />
         </section>
       ))}
     </div>
